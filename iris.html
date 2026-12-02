@@ -245,7 +245,11 @@ td.r, th.r { text-align: right; }
 .minis { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 760px) { .minis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1200px) { .minis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-.minis > div { padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.minis > div, .minis > button { padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.minis > button, button.kpi { text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; }
+.minis > button:hover, button.kpi:hover, .bar-link:hover { border-color: var(--primary, #1c2d6b); }
+.minis > button::after, button.kpi::after { content: 'ver lista ›'; display: block; font-size: 11.5px; font-weight: 700; color: var(--faint); margin-top: 4px; }
+.bar-link { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 8px; padding: 3px 4px; margin: -3px -4px; cursor: pointer; }
 .minis b { display: block; font-family: var(--display); font-size: 22px; font-weight: 800; line-height: 1.15; }
 .minis span { font-size: 12.5px; color: var(--muted); line-height: 1.3; display: block; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -657,12 +661,46 @@ body.gated .app { grid-template-columns: 1fr; }
 
   // ───────────── Painel ─────────────
   function countBy(arr, fn) { const m = new Map(); for (const x of arr) { const k = fn(x) || 'Não informado'; m.set(k, (m.get(k) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1]); }
-  function barList(rows, total, max = 6) {
+  // Agrupamentos do "Quem são os alunos" (o mesmo usado na contagem e na lista ao tocar).
+  const GRUPOS = { faixa: (a) => faixa(a), bairro: (a) => (a.bairro || '').trim(), genero: (a) => a.genero, corRaca: (a) => a.corRaca, escolaridade: (a) => a.escolaridade, beneficio: (a) => a.beneficio };
+  function barList(rows, total, max = 6, grupo = '') {
     if (!rows.length) return '<p class="small muted">Sem dados ainda.</p>';
     const top = rows.slice(0, max); const rest = rows.slice(max).reduce((n, r) => n + r[1], 0);
     if (rest) top.push(['Outros', rest]);
     const peak = Math.max(...top.map((r) => r[1]));
-    return `<div class="stack" style="gap:9px">${top.map(([k, n]) => `<div><div class="row small"><span class="grow"${k === 'Não informado' || k === 'Sem data' ? ' style="color:var(--faint)"' : ''}>${esc(k)}</span><b class="num">${n}</b><span class="faint num" style="min-width:38px;text-align:right">${Math.round((n / total) * 100)}%</span></div><div class="meter" style="margin-top:4px"><i style="width:${(n / peak) * 100}%"></i></div></div>`).join('')}</div>`;
+    return `<div class="stack" style="gap:9px">${top.map(([k, n]) => `${grupo ? `<button type="button" class="bar-link" data-act="lista" data-k="g:${grupo}" data-v="${esc(k)}" data-max="${max}">` : '<div>'}<div class="row small"><span class="grow"${k === 'Não informado' || k === 'Sem data' ? ' style="color:var(--faint)"' : ''}>${esc(k)}</span><b class="num">${n}</b><span class="faint num" style="min-width:38px;text-align:right">${Math.round((n / total) * 100)}%</span></div><div class="meter" style="margin-top:4px"><i style="width:${(n / peak) * 100}%"></i></div>${grupo ? '</button>' : '</div>'}`).join('')}</div>`;
+  }
+
+  // Ao tocar num número do Painel: lista dos alunos daquele número (tocar no nome abre a ficha).
+  function listaModal(k, v, max) {
+    const alunos = alunosList(), ativos = alunos.filter(isAtivo);
+    const turmasDe = (a) => (a.turmaIds || []).map((id) => get('turmas', id)?.nome).filter(Boolean).join(', ');
+    const mes = ym(new Date()), mesAtual = new Date().getMonth();
+    let titulo = '', nota = '', itens = [], extra = () => '';
+    if (k === 'ativos') { titulo = 'Alunos ativos'; itens = ativos; }
+    else if (k === 'novos') { titulo = `Novas matrículas em ${MESES[mesAtual]}`; itens = alunos.filter((a) => (a.matriculaEm || '').startsWith(mes)); extra = (a) => `<span class="pill num">${fmtDataCompleta(a.matriculaEm)}</span>`; }
+    else if (k === 'freq') { titulo = 'Frequência nos últimos 30 dias'; nota = 'Do menor para o maior. Só aparece quem teve chamada no período.'; const st = freqStats(daysAgo(30)); itens = ativos.filter((a) => st[a.id] && st[a.id].total).sort((a, b) => st[a.id].rate - st[b.id].rate); extra = (a) => `<span class="pill num ${st[a.id].rate < 0.75 ? 'red' : 'green'}">${pct(st[a.id].rate)}</span>`; }
+    else if (k === 'aguardando') { titulo = 'Aguardando vaga'; nota = 'Inscritos que ainda não estão em turma.'; itens = alunos.filter((a) => sit(a) === 'inscrito'); }
+    else if (k === 'vagas') {
+      const ts = turmasList();
+      return openModal('Vagas livres por turma', `<div class="card list">${ts.map((t) => { const cap = Number(t.capacidade) || 0, n = alunosDaTurma(t.id).length; return `<button class="item" data-act="turma-open" data-id="${t.id}"><span class="dotc" style="background:${esc(t.cor || '#1c2d6b')}"></span><div class="grow"><strong>${esc(t.nome)}</strong><span class="sub">${esc(horarioTxt(t) || '')}</span></div><span class="pill num ${cap && n >= cap ? 'red' : 'green'}">${cap ? (n >= cap ? 'cheia' : plural(cap - n, 'vaga', 'vagas')) : 'sem limite'}</span></button>`; }).join('') || '<p class="small muted" style="padding:14px">Nenhuma turma.</p>'}</div>`, '<span class="grow"></span><button class="btn" data-act="modal-close">Fechar</button>');
+    }
+    else if (k === 'pcd') { titulo = 'Com deficiência ou neurodivergência'; itens = ativos.filter((a) => a.deficiencia && a.deficiencia !== 'Não'); extra = (a) => `<span class="pill">${esc(a.deficiencia)}</span>`; }
+    else if (k === 'aniver') { titulo = `Aniversariantes de ${MESES[mesAtual]}`; itens = ativos.filter((a) => a.nascimento && parseYmd(a.nascimento).getMonth() === mesAtual).sort((a, b) => parseYmd(a.nascimento).getDate() - parseYmd(b.nascimento).getDate()); extra = (a) => `<span class="pill gold num">dia ${parseYmd(a.nascimento).getDate()}</span>`; }
+    else if (k === 'novidades') { titulo = 'Aceitam receber novidades'; itens = alunos.filter((a) => a.aceitaComunicacoes === 'Sim'); extra = (a) => (a.telefone ? `<span class="pill num">${esc(a.telefone)}</span>` : ''); }
+    else if (k === 'incompletas') { titulo = 'Fichas incompletas'; nota = 'Alunos ativos com campos faltando na ficha.'; itens = ativos.filter((a) => missingFields(a).length).sort((a, b) => missingFields(b).length - missingFields(a).length); extra = (a) => `<span class="pill amber num">falta ${missingFields(a).length}</span>`; }
+    else if (k.startsWith('g:')) {
+      const g = k.slice(2), fn = GRUPOS[g]; if (!fn) return;
+      const nomes = { faixa: 'Faixa etária', bairro: 'Bairro', genero: 'Gênero', corRaca: 'Cor ou raça', escolaridade: 'Escolaridade', beneficio: 'Benefício social' };
+      const chave = (a) => fn(a) || 'Não informado';
+      if (v === 'Outros') { const ord = countBy(ativos, fn); if (g === 'faixa') ord.sort((a, b) => FAIXAS.findIndex((f) => f[0] === a[0]) - FAIXAS.findIndex((f) => f[0] === b[0])); const top = new Set(ord.slice(0, Number(max) || 6).map((r) => r[0])); itens = ativos.filter((a) => !top.has(chave(a))); extra = (a) => `<span class="pill">${esc(chave(a))}</span>`; }
+      else itens = ativos.filter((a) => chave(a) === v);
+      titulo = `${nomes[g]}: ${v}`;
+    }
+    const sub = (a) => { const t = turmasDe(a); return t ? `<span class="sub">${esc(t)}</span>` : ''; };
+    openModal(titulo, `<p class="small muted" style="margin-bottom:10px">${plural(itens.length, 'aluno', 'alunos')}.${nota ? ' ' + nota : ''} Toque no nome para abrir a ficha.</p>
+      <div class="card list">${itens.length ? itens.map((a) => `<button class="item" data-act="aluno-open" data-id="${a.id}">${avatar(a, 34)}<div class="grow"><strong>${esc(a.nome)}</strong>${sub(a)}</div>${extra(a)}</button>`).join('') : '<p class="small muted" style="padding:14px">Ninguém aqui.</p>'}</div>`,
+      '<span class="grow"></span><button class="btn" data-act="modal-close">Fechar</button>');
   }
 
   function calendar() {
@@ -744,18 +782,18 @@ body.gated .app { grid-template-columns: 1fr; }
 
     return header(fmtLong(today()), 'Painel', '') + notices() + comeco + `
       <div class="kpis">
-        <div class="card kpi hl"><span>Alunos ativos</span><b>${ativos.length}</b><small>${alunos.length} no banco · ${formados} ${formados === 1 ? 'formado' : 'formados'} · ${saidas} saíram</small></div>
-        <div class="card kpi"><span>Novas matrículas</span><b>${novosMes}</b><small>em ${MESES[mesAtual]}</small></div>
-        <div class="card kpi"><span>Frequência média</span><b style="color:${media != null && media < 0.75 ? 'var(--red)' : 'inherit'}">${pct(media)}</b><small>últimos 30 dias</small></div>
-        <div class="card kpi"><span>Aguardando vaga</span><b>${novas}</b><small>inscritos ainda sem turma</small></div>
+        <button type="button" class="card kpi hl" data-act="lista" data-k="ativos"><span>Alunos ativos</span><b>${ativos.length}</b><small>${alunos.length} no banco · ${formados} ${formados === 1 ? 'formado' : 'formados'} · ${saidas} saíram</small></button>
+        <button type="button" class="card kpi" data-act="lista" data-k="novos"><span>Novas matrículas</span><b>${novosMes}</b><small>em ${MESES[mesAtual]}</small></button>
+        <button type="button" class="card kpi" data-act="lista" data-k="freq"><span>Frequência média</span><b style="color:${media != null && media < 0.75 ? 'var(--red)' : 'inherit'}">${pct(media)}</b><small>últimos 30 dias</small></button>
+        <button type="button" class="card kpi" data-act="lista" data-k="aguardando"><span>Aguardando vaga</span><b>${novas}</b><small>inscritos ainda sem turma</small></button>
       </div>
       <div class="minis">
-        <div><b class="num">${turmas.length}</b><span>${turmas.length === 1 ? 'turma' : 'turmas'}</span></div>
-        <div><b class="num">${vagas}</b><span>vagas livres</span></div>
-        <div><b class="num">${pcd}</b><span>com deficiência ou neurodivergência</span></div>
-        <div><b class="num">${aniversariantes.length}</b><span>aniversariantes em ${MESES[mesAtual]}</span></div>
-        <div><b class="num">${alunos.filter((a) => a.aceitaComunicacoes === 'Sim').length}</b><span>aceitam receber novidades</span></div>
-        <div><b class="num">${ativos.length ? Math.round((completas / ativos.length) * 100) : 0}%</b><span>fichas completas</span></div>
+        <button type="button" data-act="nav" data-v="turmas"><b class="num">${turmas.length}</b><span>${turmas.length === 1 ? 'turma' : 'turmas'}</span></button>
+        <button type="button" data-act="lista" data-k="vagas"><b class="num">${vagas}</b><span>vagas livres</span></button>
+        <button type="button" data-act="lista" data-k="pcd"><b class="num">${pcd}</b><span>com deficiência ou neurodivergência</span></button>
+        <button type="button" data-act="lista" data-k="aniver"><b class="num">${aniversariantes.length}</b><span>aniversariantes em ${MESES[mesAtual]}</span></button>
+        <button type="button" data-act="lista" data-k="novidades"><b class="num">${alunos.filter((a) => a.aceitaComunicacoes === 'Sim').length}</b><span>aceitam receber novidades</span></button>
+        <button type="button" data-act="lista" data-k="incompletas"><b class="num">${ativos.length ? Math.round((completas / ativos.length) * 100) : 0}%</b><span>fichas completas</span></button>
       </div>
       <div class="grid2">
         ${calendar()}
@@ -779,12 +817,12 @@ body.gated .app { grid-template-columns: 1fr; }
       <section>
         <div class="section-title"><h2>Quem são os alunos</h2><span>${plural(ativos.length, 'aluno ativo', 'alunos ativos')}</span></div>
         <div class="profile-grid">
-          <div class="card pad"><h3 class="ph">Faixa etária</h3>${barList(countBy(ativos, faixa).sort((a, b) => FAIXAS.findIndex((f) => f[0] === a[0]) - FAIXAS.findIndex((f) => f[0] === b[0])), ativos.length, 7)}</div>
-          <div class="card pad"><h3 class="ph">Bairro</h3>${barList(countBy(ativos, (a) => (a.bairro || '').trim()), ativos.length)}</div>
-          <div class="card pad"><h3 class="ph">Gênero</h3>${barList(countBy(ativos, (a) => a.genero), ativos.length)}</div>
-          <div class="card pad"><h3 class="ph">Cor ou raça</h3>${barList(countBy(ativos, (a) => a.corRaca), ativos.length)}</div>
-          <div class="card pad"><h3 class="ph">Escolaridade</h3>${barList(countBy(ativos, (a) => a.escolaridade), ativos.length)}</div>
-          <div class="card pad"><h3 class="ph">Benefício social</h3>${barList(countBy(ativos, (a) => a.beneficio), ativos.length)}</div>
+          <div class="card pad"><h3 class="ph">Faixa etária</h3>${barList(countBy(ativos, faixa).sort((a, b) => FAIXAS.findIndex((f) => f[0] === a[0]) - FAIXAS.findIndex((f) => f[0] === b[0])), ativos.length, 7, 'faixa')}</div>
+          <div class="card pad"><h3 class="ph">Bairro</h3>${barList(countBy(ativos, (a) => (a.bairro || '').trim()), ativos.length, 6, 'bairro')}</div>
+          <div class="card pad"><h3 class="ph">Gênero</h3>${barList(countBy(ativos, (a) => a.genero), ativos.length, 6, 'genero')}</div>
+          <div class="card pad"><h3 class="ph">Cor ou raça</h3>${barList(countBy(ativos, (a) => a.corRaca), ativos.length, 6, 'corRaca')}</div>
+          <div class="card pad"><h3 class="ph">Escolaridade</h3>${barList(countBy(ativos, (a) => a.escolaridade), ativos.length, 6, 'escolaridade')}</div>
+          <div class="card pad"><h3 class="ph">Benefício social</h3>${barList(countBy(ativos, (a) => a.beneficio), ativos.length, 6, 'beneficio')}</div>
         </div>
         ${semImagem ? `<p class="small muted" style="margin-top:10px">${plural(semImagem, 'aluno não autoriza', 'alunos não autorizam')} uso de imagem — cuidado ao postar fotos das aulas.</p>` : ''}
       </section>
@@ -1898,6 +1936,7 @@ body.gated .app { grid-template-columns: 1fr; }
       // Alunos / turmas / inscrições / finanças
       case 'aluno-new': alunoModal(null, t.dataset.t); break;
       case 'aluno-open': alunoModal(t.dataset.id); break;
+      case 'lista': listaModal(t.dataset.k, t.dataset.v, t.dataset.max); break;
       case 'aluno-save': saveAluno(t.dataset.id); break;
       case 'turma-new': turmaModal(null); break;
       case 'turma-open': turmaModal(t.dataset.id); break;
