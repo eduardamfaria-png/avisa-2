@@ -661,8 +661,20 @@ body:not(.gated) #gate { display: none; }
         if (!snap.exists()) { S.carregandoAluno = false; gravarLS('portal:eraAluno', false); render(); return; }
         carregarAluno(email, snap.data());
         assinarDadosAluno(email);
+        registrarAcesso(email, snap.data().alunoIds || []);
       } catch (e) { S.carregandoAluno = false; render(); }
     });
+  }
+  // Registro de uso do portal para a coordenação: só a data/hora e quantas vezes abriu (uma vez por visita).
+  async function registrarAcesso(email, alunoIds) {
+    try { if (sessionStorage.getItem('portal:acesso') === email) return; } catch {}
+    const agora = new Date().toISOString(); const ref = FB.doc(FB.db, 'acessosPortal', email);
+    try {
+      const ja = await FB.getDoc(ref);
+      if (ja.exists()) await FB.updateDoc(ref, { alunoIds, ultimo: agora, vezes: FB.increment(1) });
+      else await FB.setDoc(ref, { email, alunoIds, primeiro: agora, ultimo: agora, vezes: 1 });
+      try { sessionStorage.setItem('portal:acesso', email); } catch {}
+    } catch (e) { /* sem registro não atrapalha o aluno */ }
   }
   function carregarAluno(email, r) {
     for (const k of Object.keys(TURMAS)) delete TURMAS[k];

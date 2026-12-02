@@ -85,6 +85,14 @@ await t('aluna NÃO envia de novo a mesma justificativa', setDoc(doc(ana, 'justi
 await t('aluna NÃO justifica falta de outro aluno', setDoc(doc(ana, 'justificativas/a2_t3_2026-11-23'), { ...jus, alunoId: 'a2' }), false);
 await t('aluna NÃO cria justificativa já aceita', setDoc(doc(ana, 'justificativas/a1_t3_2026-11-24'), { ...jus, data: '2026-11-24', status: 'aceita' }), false);
 await t('aluna NÃO cria justificativa em nome de outro e-mail', setDoc(doc(ana, 'justificativas/a1_t3_2026-11-25'), { ...jus, data: '2026-11-25', email: 'bia@x.com' }), false);
+await t('aluna registra o 1º acesso ao portal', setDoc(doc(ana, 'acessosPortal/ana@x.com'), { email: 'ana@x.com', alunoIds: ['a1'], primeiro: '2026-12-02T10:00:00Z', ultimo: '2026-12-02T10:00:00Z', vezes: 1 }), true);
+await t('aluna registra novo acesso (+1)', updateDoc(doc(ana, 'acessosPortal/ana@x.com'), { alunoIds: ['a1'], ultimo: '2026-12-03T10:00:00Z', vezes: 2 }), true);
+await t('aluna NÃO pula a contagem', updateDoc(doc(ana, 'acessosPortal/ana@x.com'), { ultimo: '2026-12-04T10:00:00Z', vezes: 50 }), false);
+await t('aluna NÃO muda a data do 1º acesso', updateDoc(doc(ana, 'acessosPortal/ana@x.com'), { primeiro: '2020-01-01', vezes: 3 }), false);
+await t('aluna NÃO registra acesso de outro e-mail', setDoc(doc(ana, 'acessosPortal/outro@x.com'), { email: 'outro@x.com', alunoIds: ['a1'], primeiro: 'x', ultimo: 'x', vezes: 1 }), false);
+await t('estranho NÃO registra acesso', setDoc(doc(anon, 'acessosPortal/ana@x.com'), { email: 'ana@x.com', alunoIds: [], primeiro: 'x', ultimo: 'x', vezes: 1 }), false);
+await t('aluna NÃO lista acessos dos outros', getDocs(collection(ana, 'acessosPortal')), false);
+await t('equipe vê quem usa o portal', getDocs(collection(equipe, 'acessosPortal')), true);
 await t('aluna lê as próprias justificativas', getDocs(query(collection(ana, 'justificativas'), where('email', '==', 'ana@x.com'))), true);
 await t('aluna NÃO lê justificativas de outros', getDoc(doc(ana, 'justificativas/j1')), false);
 await t('aluna NÃO lê alunos', getDoc(doc(ana, 'alunos/a1')), false);
