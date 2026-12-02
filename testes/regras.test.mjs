@@ -93,8 +93,11 @@ await t('visitante NÃO mexe em duas origens', updateDoc(doc(anon, 'visitas/2026
 await t('visitante NÃO zera a contagem', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 1, ultima: 'o_instagram', o_instagram: 0 }), false);
 await t('visitante NÃO usa origem inválida', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 4, ultima: 'Instagram!', 'Instagram!': 1 }), false);
 await t('visitante NÃO apaga outras origens', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 4, ultima: 'o_direto', o_direto: 1, o_instagram: 0 }), false);
+await t('mesma pessoa por outro link (total não sobe)', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 3, ultima: 'o_panfleto', o_panfleto: 1 }), true);
 await t('visitante NÃO lê as visitas', getDoc(doc(anon, 'visitas/2026-12-02')), false);
 await t('equipe lê as visitas', getDocs(collection(equipe, 'visitas')), true);
+await t('equipe zera a contagem', deleteDoc(doc(equipe, 'visitas/2026-12-02')), true);
+await t('visitante NÃO zera a contagem do dia', deleteDoc(doc(anon, 'visitas/2026-12-01')), false);
 await t('pedido com link de divulgação', addDoc(collection(anon, 'pedidos'), { nome: 'Teste', telefone: '(21) 99999-0000', curso: 'pilates', espera: true, origem: 'site', status: 'pendente', enviadoEm: '2026-12-02', veioDe: 'grupo_bairro' }), true);
 await t('aluna registra o 1º acesso ao portal', setDoc(doc(ana, 'acessosPortal/ana@x.com'), { email: 'ana@x.com', alunoIds: ['a1'], primeiro: '2026-12-02T10:00:00Z', ultimo: '2026-12-02T10:00:00Z', vezes: 1 }), true);
 await t('aluna registra novo acesso (+1)', updateDoc(doc(ana, 'acessosPortal/ana@x.com'), { alunoIds: ['a1'], ultimo: '2026-12-03T10:00:00Z', vezes: 2 }), true);

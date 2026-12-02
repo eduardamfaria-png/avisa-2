@@ -63,18 +63,18 @@ service cloud.firestore {
         && request.resource.data.origem == 'site' && request.resource.data.status == 'pendente'
         && txt(request.resource.data.enviadoEm, 30);
     }
-    // Visitas ao site aberto: um documento por dia ({total, ultima, o_<origem>}). Qualquer visitante soma 1 no total
-    // e 1 na origem de onde veio ('ultima' diz qual foi). Ninguém de fora lê; a equipe lê pela regra geral.
+    // Pessoas que abriram o site: um documento por dia ({total, ultima, o_<origem>}). Cada aparelho soma 1 no total
+    // só na primeira vez (pessoa nova) e 1 em cada origem/link uma vez ('ultima' diz qual). Ninguém de fora lê; a equipe lê e zera pela regra geral.
     function origemOk(k) { return k is string && k.matches('o_[a-z0-9_]{1,40}'); }
     match /visitas/{dia} {
       allow create: if dia.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
         && origemOk(request.resource.data.ultima)
         && request.resource.data.keys().hasOnly(['total', 'ultima', request.resource.data.ultima])
-        && request.resource.data.total == 1
+        && request.resource.data.total in [0, 1]
         && request.resource.data[request.resource.data.ultima] == 1;
       allow update: if origemOk(request.resource.data.ultima)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['total', 'ultima', request.resource.data.ultima])
-        && request.resource.data.total == resource.data.total + 1
+        && (request.resource.data.total == resource.data.total || request.resource.data.total == resource.data.total + 1)
         && request.resource.data[request.resource.data.ultima] == resource.data.get(request.resource.data.ultima, 0) + 1
         && request.resource.data.size() <= 200;
     }

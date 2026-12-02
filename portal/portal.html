@@ -715,9 +715,9 @@ body:not(.gated) #gate { display: none; }
   // Link de divulgação: instituto-iris.web.app/?de=nome-do-lugar. Sem link, usa o site de onde veio (Instagram, Google…).
   const slugOrigem = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
   function origemVisita() {
-    try { const salvo = sessionStorage.getItem('iris:origem'); if (salvo) return salvo; } catch {}
-    let o = '';
     const de = new URLSearchParams(location.search).get('de');
+    if (!(de && slugOrigem(de))) { try { const salvo = sessionStorage.getItem('iris:origem'); if (salvo) return salvo; } catch {} }
+    let o = '';
     if (de && slugOrigem(de)) o = slugOrigem(de);
     else {
       let h = ''; try { h = new URL(document.referrer).hostname.replace(/^www\./, ''); } catch {}
@@ -734,15 +734,21 @@ body:not(.gated) #gate { display: none; }
     try { sessionStorage.setItem('iris:origem', o); } catch {}
     return o;
   }
+  // Conta PESSOAS: cada aparelho conta uma vez só no total, e uma vez só em cada origem/link.
+  // Aparelho da equipe (já entrou na gestão) não conta.
   async function contarVisita() {
     const o = origemVisita();
     // Tira o ?de= do endereço (sem mexer no link de entrada do aluno).
     try { const u = new URL(location.href); if (u.searchParams.has('de')) { u.searchParams.delete('de'); history.replaceState(null, '', u.pathname + (u.search || '') + u.hash); } } catch {}
-    try { if (sessionStorage.getItem('iris:visitaContada')) return; sessionStorage.setItem('iris:visitaContada', '1'); } catch {}
+    let visto = {};
+    try { if (localStorage.getItem('iris:equipe')) return; visto = JSON.parse(localStorage.getItem('iris:visto') || '{}') || {}; } catch { return; }
+    if (visto[o]) return;
+    const novaPessoa = !Object.keys(visto).length;
+    visto[o] = 1; try { localStorage.setItem('iris:visto', JSON.stringify(visto)); } catch {}
     const d = new Date(); const dia = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const ref = FB.doc(FB.db, 'visitas', dia);
-    const somar = () => FB.updateDoc(ref, { total: FB.increment(1), ultima: o, [o]: FB.increment(1) });
-    try { await somar(); } catch { try { await FB.setDoc(ref, { total: 1, ultima: o, [o]: 1 }); } catch { try { await somar(); } catch {} } }
+    const somar = () => FB.updateDoc(ref, { ...(novaPessoa ? { total: FB.increment(1) } : {}), ultima: o, [o]: FB.increment(1) });
+    try { await somar(); } catch { try { await FB.setDoc(ref, { total: novaPessoa ? 1 : 0, ultima: o, [o]: 1 }); } catch { try { await somar(); } catch {} } }
   }
 
   // Situação dos pedidos feitos neste aparelho (enviada, em análise, matriculado, recusado).
