@@ -705,7 +705,7 @@ body.gated .app { grid-template-columns: 1fr; }
     }
     else if (k === 'pcd') { titulo = 'Com deficiência ou neurodivergência'; itens = ativos.filter((a) => a.deficiencia && a.deficiencia !== 'Não'); extra = (a) => `<span class="pill">${esc(a.deficiencia)}</span>`; }
     else if (k === 'aniver') { titulo = `Aniversariantes de ${MESES[mesAtual]}`; itens = ativos.filter((a) => a.nascimento && parseYmd(a.nascimento).getMonth() === mesAtual).sort((a, b) => parseYmd(a.nascimento).getDate() - parseYmd(b.nascimento).getDate()); extra = (a) => `<span class="pill gold num">dia ${parseYmd(a.nascimento).getDate()}</span>`; }
-    else if (k === 'novidades') { titulo = 'Aceitam receber novidades'; itens = alunos.filter((a) => a.aceitaComunicacoes === 'Sim'); extra = (a) => (a.telefone ? `<span class="pill num">${esc(a.telefone)}</span>` : ''); }
+    else if (k === 'novidades') return novidadesModal();
     else if (k === 'incompletas') { titulo = 'Fichas incompletas'; nota = 'Alunos ativos com campos faltando na ficha.'; itens = ativos.filter((a) => missingFields(a).length).sort((a, b) => missingFields(b).length - missingFields(a).length); extra = (a) => `<span class="pill amber num">falta ${missingFields(a).length}</span>`; }
     else if (k.startsWith('g:')) {
       const g = k.slice(2), fn = GRUPOS[g]; if (!fn) return;
@@ -719,6 +719,74 @@ body.gated .app { grid-template-columns: 1fr; }
     openModal(titulo, `<p class="small muted" style="margin-bottom:10px">${plural(itens.length, 'aluno', 'alunos')}.${nota ? ' ' + nota : ''} Toque no nome para abrir a ficha.</p>
       <div class="card list">${itens.length ? itens.map((a) => `<button class="item" data-act="aluno-open" data-id="${a.id}">${avatar(a, 34)}<div class="grow"><strong>${esc(a.nome)}</strong>${sub(a)}</div>${extra(a)}</button>`).join('') : '<p class="small muted" style="padding:14px">Ninguém aqui.</p>'}</div>`,
       '<span class="grow"></span><button class="btn" data-act="modal-close">Fechar</button>');
+  }
+
+  // ───── Comunicados pelo WhatsApp para quem aceitou receber novidades (alunos e interessados do site) ─────
+  // O WhatsApp não deixa enviar para várias pessoas de uma vez de graça: a gestão abre a conversa de cada pessoa
+  // com a mensagem pronta (é só apertar enviar) e marca quem já recebeu. comunicados/{id}: { texto, sair, criadoEm, criadoPor, enviados: { tel: data } }
+  const digTel = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.length > 11 && d.startsWith('55')) d = d.slice(2); return d; };
+  function contatosNovidades() {
+    const m = new Map();
+    for (const a of alunosList()) { if (a.exemplo || a.aceitaComunicacoes !== 'Sim') continue; const k = digTel(a.telefone); if (k.length < 10) continue; if (!m.has(k)) m.set(k, { k, nome: a.nome || '', tel: a.telefone, tipo: 'Aluno', alunoId: a.id, pedidoIds: [] }); }
+    for (const p of list('pedidos')) { if (p.aceitaComunicacoes !== 'Sim') continue; const k = digTel(p.telefone); if (k.length < 10) continue; if (m.has(k)) { m.get(k).pedidoIds.push(p.id); continue; } m.set(k, { k, nome: p.nome || '', tel: p.telefone, tipo: 'Interessado(a) do site', alunoId: '', pedidoIds: [p.id] }); }
+    return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  const RODAPE_SAIR = '\n\nPara não receber mais mensagens do Instituto Íris, responda SAIR.';
+  const textoPara = (c, pessoa) => String(c.texto || '').replaceAll('{nome}', String(pessoa.nome || '').trim().split(/\s+/)[0] || '') + (c.sair ? RODAPE_SAIR : '');
+  const linkWa = (pessoa, texto) => `https://wa.me/55${pessoa.k}?text=${encodeURIComponent(texto)}`;
+  function novidadesModal() {
+    const ps = contatosNovidades();
+    const cs = list('comunicados').sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+    openModal('Aceitam receber novidades', `<p class="small muted" style="margin-bottom:12px">${plural(ps.length, 'pessoa aceitou', 'pessoas aceitaram')} receber novidades: alunos e interessados que se inscreveram pelo site.</p>
+      <button class="btn primary block" data-act="com-novo"${ps.length ? '' : ' disabled'}>${icon('plus')}Escrever comunicado para todos</button>
+      ${cs.length ? `<div class="section-title" style="margin-top:18px"><h2 style="font-size:16px">Comunicados</h2></div><div class="card list">${cs.map((c) => { const n = ps.filter((p) => (c.enviados || {})[p.k]).length; return `<button class="item" data-act="com-open" data-id="${c.id}"><div class="grow"><strong>${esc(String(c.texto || '').split('\n')[0].slice(0, 70) || 'Comunicado')}</strong><span class="sub">${fmtQuando(c.criadoEm)}</span></div><span class="pill num ${n >= ps.length ? 'green' : 'amber'}">${n}/${ps.length} enviados</span></button>`; }).join('')}</div>` : ''}
+      <div class="section-title" style="margin-top:18px"><h2 style="font-size:16px">Quem recebe</h2><span>${ps.length}</span></div>
+      <div class="card list">${ps.length ? ps.map((p) => `<div class="item"><div class="grow"><strong>${esc(p.nome)}</strong><span class="sub">${esc(p.tipo)} · <span class="num">${esc(p.tel)}</span></span></div>${p.alunoId ? `<button class="btn sm ghost" data-act="aluno-open" data-id="${p.alunoId}">Ficha</button>` : ''}</div>`).join('') : '<p class="small muted" style="padding:14px">Ninguém ainda.</p>'}</div>`,
+      `<button class="btn" data-act="com-vcf"${ps.length ? '' : ' disabled'}>Baixar contatos</button><span class="grow"></span><button class="btn" data-act="modal-close">Fechar</button>`);
+  }
+  function comunicadoNovo() {
+    openModal('Novo comunicado', `<div class="form-grid">
+      <label class="field full"><span>Mensagem</span><textarea class="textarea" id="c-txt" rows="8" placeholder="Olá, {nome}! Abriram vagas para a turma de informática de sábado…"></textarea>
+        <small class="small muted">Escreva <b>{nome}</b> onde quiser o primeiro nome da pessoa.</small></label>
+      <label class="check full"><input type="checkbox" id="c-sair" checked><span>Colocar no final: "Para não receber mais mensagens do Instituto Íris, responda SAIR."</span></label>
+    </div>`, `<span class="grow"></span><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="com-criar">Continuar</button>`);
+  }
+  async function comunicadoCriar() {
+    const texto = val('c-txt'); if (!texto) return toast('Escreva a mensagem.');
+    const id = uid();
+    if (await guard(() => put('comunicados', id, { texto, sair: document.getElementById('c-sair').checked, criadoEm: new Date().toISOString(), criadoPor: S.me?.email || '', enviados: {} }))) comunicadoModal(id);
+  }
+  function comunicadoModal(id) {
+    const c = get('comunicados', id); if (!c) return;
+    const ps = contatosNovidades(); const env = c.enviados || {};
+    const falta = ps.filter((p) => !env[p.k]); const prox = falta[0];
+    openModal('Enviar comunicado', `<div class="card pad" style="white-space:pre-line;background:var(--green-soft);border-color:transparent;box-shadow:none;font-size:14.5px">${esc(textoPara(c, ps[0] || { nome: 'Maria' }))}</div>
+      <p class="small muted" style="margin:10px 0">Ao tocar em enviar, o WhatsApp abre na conversa da pessoa com a mensagem pronta: é só apertar enviar e voltar aqui para a próxima. Quem respondeu SAIR: toque em <b>Saiu</b> para tirar da lista.</p>
+      <div class="row" style="margin-bottom:8px"><b class="grow num">${ps.length - falta.length} de ${ps.length} enviados</b></div>
+      <div class="meter" style="margin-bottom:14px"><i style="width:${ps.length ? Math.round(((ps.length - falta.length) / ps.length) * 100) : 0}%"></i></div>
+      ${prox ? `<button class="btn primary block" style="background:var(--green);border-color:var(--green)" data-act="com-enviar" data-id="${id}" data-k="${prox.k}">Enviar para ${esc(prox.nome.split(' ')[0] || prox.nome)} (${ps.length - falta.length + 1} de ${ps.length})</button>` : '<div class="banner" style="justify-content:center"><b>Enviado para todos!</b></div>'}
+      <div class="card list" style="margin-top:14px">${ps.map((p) => `<div class="item"><div class="grow"><strong>${esc(p.nome)}</strong><span class="sub">${esc(p.tipo)} · <span class="num">${esc(p.tel)}</span>${env[p.k] ? ` · enviado ${fmtQuando(env[p.k])}` : ''}</span></div>${env[p.k] ? `<span class="pill green">Enviado</span><button class="btn sm ghost" data-act="com-enviar" data-id="${id}" data-k="${p.k}" title="Enviar de novo">↻</button>` : `<button class="btn sm" data-act="com-enviar" data-id="${id}" data-k="${p.k}">Enviar</button>`}<button class="btn sm ghost" data-act="com-sair" data-id="${id}" data-k="${p.k}" title="Pediu para não receber mais">Saiu</button></div>`).join('')}</div>`,
+      `${confirmBtn('del-portal', 'Excluir', 'Confirmar exclusão', 'btn ghost')}<span class="grow"></span><button class="btn" data-act="lista" data-k="novidades">Voltar</button>`);
+    $('#modal-root .modal').dataset.ctx = JSON.stringify({ col: 'comunicados', id });
+  }
+  function comunicadoEnviar(id, k) {
+    const c = get('comunicados', id); const p = contatosNovidades().find((x) => x.k === k); if (!c || !p) return;
+    window.open(linkWa(p, textoPara(c, p)), '_blank', 'noopener');
+    const enviados = { ...(c.enviados || {}), [k]: new Date().toISOString() };
+    S.data.comunicados[id] = { ...c, enviados };
+    patch('comunicados', id, { enviados }).catch(() => toast('Não consegui marcar como enviado. Confira a internet.'));
+    comunicadoModal(id);
+  }
+  async function comunicadoSair(id, k) {
+    const p = contatosNovidades().find((x) => x.k === k); if (!p) return;
+    if (!confirm(`Tirar ${p.nome} da lista de novidades? A ficha passa a marcar que não aceita receber.`)) return;
+    if (await guard(async () => { if (p.alunoId) await patch('alunos', p.alunoId, { aceitaComunicacoes: 'Não' }); for (const pid of p.pedidoIds) await patch('pedidos', pid, { aceitaComunicacoes: 'Não' }); }, `${p.nome} saiu da lista.`)) comunicadoModal(id);
+  }
+  function baixarContatos() {
+    const vcf = contatosNovidades().map((p) => `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${p.nome.replace(/[\r\n;,]/g, ' ')} (Íris)\r\nN:;${p.nome.replace(/[\r\n;,]/g, ' ')} (Íris);;;\r\nTEL;TYPE=CELL:+55${p.k}\r\nEND:VCARD`).join('\r\n');
+    const url = URL.createObjectURL(new Blob([vcf], { type: 'text/vcard;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'contatos-novidades-iris.vcf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('Contatos baixados. Abra o arquivo no celular para salvar e criar uma lista de transmissão.');
   }
 
   function calendar() {
@@ -810,7 +878,7 @@ body.gated .app { grid-template-columns: 1fr; }
         <button type="button" data-act="lista" data-k="vagas"><b class="num">${vagas}</b><span>vagas livres</span></button>
         <button type="button" data-act="lista" data-k="pcd"><b class="num">${pcd}</b><span>com deficiência ou neurodivergência</span></button>
         <button type="button" data-act="lista" data-k="aniver"><b class="num">${aniversariantes.length}</b><span>aniversariantes em ${MESES[mesAtual]}</span></button>
-        <button type="button" data-act="lista" data-k="novidades"><b class="num">${alunos.filter((a) => a.aceitaComunicacoes === 'Sim').length}</b><span>aceitam receber novidades</span></button>
+        <button type="button" data-act="lista" data-k="novidades"><b class="num">${contatosNovidades().length}</b><span>aceitam receber novidades</span></button>
         <button type="button" data-act="lista" data-k="incompletas"><b class="num">${ativos.length ? Math.round((completas / ativos.length) * 100) : 0}%</b><span>fichas completas</span></button>
       </div>
       <div class="grid2">
@@ -1955,6 +2023,12 @@ body.gated .app { grid-template-columns: 1fr; }
       case 'aluno-new': alunoModal(null, t.dataset.t); break;
       case 'aluno-open': alunoModal(t.dataset.id); break;
       case 'lista': listaModal(t.dataset.k, t.dataset.v, t.dataset.max); break;
+      case 'com-novo': comunicadoNovo(); break;
+      case 'com-criar': comunicadoCriar(); break;
+      case 'com-open': comunicadoModal(t.dataset.id); break;
+      case 'com-enviar': comunicadoEnviar(t.dataset.id, t.dataset.k); break;
+      case 'com-sair': comunicadoSair(t.dataset.id, t.dataset.k); break;
+      case 'com-vcf': baixarContatos(); break;
       case 'aluno-save': saveAluno(t.dataset.id); break;
       case 'turma-new': turmaModal(null); break;
       case 'turma-open': turmaModal(t.dataset.id); break;
@@ -2086,7 +2160,7 @@ body.gated .app { grid-template-columns: 1fr; }
       S.gate = ''; S.mode = 'db';
       S.canFinance = backend.canFinance ? await backend.canFinance(S.me.email).catch(() => false) : true;
       if (!subscribed) {
-        subscribed = true; subscribeAll(['fotos', 'config', 'pedidos', 'contatos', 'publico', 'avisos', 'mural', 'oportunidades', 'justificativas', 'portalAluno', 'emailsAlunos', 'acessosPortal'], S.canFinance ? [] : ['lancamentos']);
+        subscribed = true; subscribeAll(['fotos', 'config', 'pedidos', 'contatos', 'publico', 'avisos', 'mural', 'oportunidades', 'justificativas', 'portalAluno', 'emailsAlunos', 'acessosPortal', 'comunicados'], S.canFinance ? [] : ['lancamentos']);
         // Completa a lista de e-mails liberados (para quem foi liberado antes da checagem prévia existir).
         setTimeout(() => { const em = S.data.config?.acesso?.emails || []; if (em.length && backend.syncPermitidos) backend.syncPermitidos(em, []).catch(() => {}); }, 4000);
       }
