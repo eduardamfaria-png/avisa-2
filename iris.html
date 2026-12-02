@@ -730,24 +730,19 @@ body.gated .app { grid-template-columns: 1fr; }
     openModal('Novo comunicado', `<div class="form-grid">
       <label class="field full"><span>Mensagem</span><textarea class="textarea" id="c-txt" rows="8" placeholder="Olá, {nome}! Abriram vagas para a turma de informática de sábado…"></textarea>
         <small class="small muted">Escreva <b>{nome}</b> onde quiser o primeiro nome da pessoa.</small></label>
-      <label class="check full"><input type="checkbox" id="c-sair" checked><span>Colocar no final: "Para não receber mais mensagens do Instituto Íris, responda SAIR."</span></label>
-    </div>`, `<span class="grow"></span><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="com-criar">Continuar</button>`);
+    </div>`, `<span class="grow"></span><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="com-criar">Criar comunicado</button>`);
   }
   async function comunicadoCriar() {
     const texto = val('c-txt'); if (!texto) return toast('Escreva a mensagem.');
     const id = uid();
-    if (await guard(() => put('comunicados', id, { texto, sair: document.getElementById('c-sair').checked, criadoEm: new Date().toISOString(), criadoPor: S.me?.email || '', enviados: {} }))) comunicadoModal(id);
+    if (await guard(() => put('comunicados', id, { texto, sair: false, criadoEm: new Date().toISOString(), criadoPor: S.me?.email || '', enviados: {} }))) comunicadoModal(id);
   }
   function comunicadoModal(id) {
     const c = get('comunicados', id); if (!c) return;
     const ps = contatosNovidades(); const env = c.enviados || {};
-    const falta = ps.filter((p) => !env[p.k]); const prox = falta[0];
     openModal('Enviar comunicado', `<div class="card pad" style="white-space:pre-line;background:var(--green-soft);border-color:transparent;box-shadow:none;font-size:14.5px">${esc(textoPara(c, ps[0] || { nome: 'Maria' }))}</div>
-      <p class="small muted" style="margin:10px 0">Ao tocar em enviar, o WhatsApp abre na conversa da pessoa com a mensagem pronta: é só apertar enviar e voltar aqui para a próxima. Quem respondeu SAIR: toque em <b>Saiu</b> para tirar da lista.</p>
-      <div class="row" style="margin-bottom:8px"><b class="grow num">${ps.length - falta.length} de ${ps.length} enviados</b></div>
-      <div class="meter" style="margin-bottom:14px"><i style="width:${ps.length ? Math.round(((ps.length - falta.length) / ps.length) * 100) : 0}%"></i></div>
-      ${prox ? `<button class="btn primary block" style="background:var(--green);border-color:var(--green)" data-act="com-enviar" data-id="${id}" data-k="${prox.k}">Enviar para ${esc(prox.nome.split(' ')[0] || prox.nome)} (${ps.length - falta.length + 1} de ${ps.length})</button>` : '<div class="banner" style="justify-content:center"><b>Enviado para todos!</b></div>'}
-      <div class="card list" style="margin-top:14px">${ps.map((p) => `<div class="item"><div class="grow"><strong>${esc(p.nome)}</strong><span class="sub">${esc(p.tipo)} · <span class="num">${esc(p.tel)}</span>${env[p.k] ? ` · enviado ${fmtQuando(env[p.k])}` : ''}</span></div>${env[p.k] ? `<span class="pill green">Enviado</span><button class="btn sm ghost" data-act="com-enviar" data-id="${id}" data-k="${p.k}" title="Enviar de novo">↻</button>` : `<button class="btn sm" data-act="com-enviar" data-id="${id}" data-k="${p.k}">Enviar</button>`}<button class="btn sm ghost" data-act="com-sair" data-id="${id}" data-k="${p.k}" title="Pediu para não receber mais">Saiu</button></div>`).join('')}</div>`,
+      <p class="small muted" style="margin:10px 0">Toque em <b>Enviar</b>: o WhatsApp abre na conversa da pessoa com a mensagem pronta.</p>
+      <div class="card list">${ps.map((p) => `<div class="item"><div class="grow"><strong>${esc(p.nome)}</strong>${env[p.k] ? '<span class="sub" style="color:var(--green);font-weight:700">Enviado ✓</span>' : ''}</div><button class="btn sm${env[p.k] ? '' : ' primary'}" style="${env[p.k] ? '' : 'background:var(--green);border-color:var(--green)'}" data-act="com-enviar" data-id="${id}" data-k="${p.k}">Enviar</button></div>`).join('') || '<p class="small muted" style="padding:14px">Ninguém na lista ainda.</p>'}</div>`,
       `${confirmBtn('del-portal', 'Excluir', 'Confirmar exclusão', 'btn ghost')}<span class="grow"></span><button class="btn" data-act="lista" data-k="novidades">Voltar</button>`);
     $('#modal-root .modal').dataset.ctx = JSON.stringify({ col: 'comunicados', id });
   }
@@ -758,11 +753,6 @@ body.gated .app { grid-template-columns: 1fr; }
     S.data.comunicados[id] = { ...c, enviados };
     patch('comunicados', id, { enviados }).catch(() => toast('Não consegui marcar como enviado. Confira a internet.'));
     comunicadoModal(id);
-  }
-  async function comunicadoSair(id, k) {
-    const p = contatosNovidades().find((x) => x.k === k); if (!p) return;
-    if (!confirm(`Tirar ${p.nome} da lista de novidades? A ficha passa a marcar que não aceita receber.`)) return;
-    if (await guard(async () => { if (p.alunoId) await patch('alunos', p.alunoId, { aceitaComunicacoes: 'Não' }); for (const pid of p.pedidoIds) await patch('pedidos', pid, { aceitaComunicacoes: 'Não' }); }, `${p.nome} saiu da lista.`)) comunicadoModal(id);
   }
   function baixarContatos() {
     const vcf = contatosNovidades().map((p) => `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${p.nome.replace(/[\r\n;,]/g, ' ')} (Íris)\r\nN:;${p.nome.replace(/[\r\n;,]/g, ' ')} (Íris);;;\r\nTEL;TYPE=CELL:+55${p.k}\r\nEND:VCARD`).join('\r\n');
@@ -2009,7 +1999,6 @@ body.gated .app { grid-template-columns: 1fr; }
       case 'com-criar': comunicadoCriar(); break;
       case 'com-open': comunicadoModal(t.dataset.id); break;
       case 'com-enviar': comunicadoEnviar(t.dataset.id, t.dataset.k); break;
-      case 'com-sair': comunicadoSair(t.dataset.id, t.dataset.k); break;
       case 'com-vcf': baixarContatos(); break;
       case 'aluno-save': saveAluno(t.dataset.id); break;
       case 'turma-new': turmaModal(null); break;
