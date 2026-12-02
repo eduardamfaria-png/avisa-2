@@ -721,53 +721,33 @@ body.gated .app { grid-template-columns: 1fr; }
     const cs = list('comunicados').sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
     openModal('Aceitam receber novidades', `<p class="small muted" style="margin-bottom:12px">${plural(ps.length, 'pessoa aceitou', 'pessoas aceitaram')} receber novidades: alunos e interessados que se inscreveram pelo site.</p>
       <button class="btn primary block" data-act="com-novo"${ps.length ? '' : ' disabled'}>${icon('plus')}Escrever comunicado para todos</button>
-      ${cs.length ? `<div class="section-title" style="margin-top:18px"><h2 style="font-size:16px">Comunicados</h2></div><div class="card list">${cs.map((c) => { const n = ps.filter((p) => (c.enviados || {})[p.k]).length; return `<button class="item" data-act="com-open" data-id="${c.id}">${c.foto ? `<img class="mural-thumb" src="${esc(c.foto)}" alt="">` : ''}<div class="grow"><strong>${esc(String(c.texto || '').split('\n')[0].slice(0, 70) || 'Comunicado com foto')}</strong><span class="sub">${fmtQuando(c.criadoEm)}</span></div><span class="pill num ${n >= ps.length ? 'green' : 'amber'}">${n}/${ps.length} enviados</span></button>`; }).join('')}</div>` : ''}
+      ${cs.length ? `<div class="section-title" style="margin-top:18px"><h2 style="font-size:16px">Comunicados</h2></div><div class="card list">${cs.map((c) => { const n = ps.filter((p) => (c.enviados || {})[p.k]).length; return `<button class="item" data-act="com-open" data-id="${c.id}"><div class="grow"><strong>${esc(String(c.texto || '').split('\n')[0].slice(0, 70) || 'Comunicado')}</strong><span class="sub">${fmtQuando(c.criadoEm)}</span></div><span class="pill num ${n >= ps.length ? 'green' : 'amber'}">${n}/${ps.length} enviados</span></button>`; }).join('')}</div>` : ''}
       <div class="section-title" style="margin-top:18px"><h2 style="font-size:16px">Quem recebe</h2><span>${ps.length}</span></div>
       <div class="card list">${ps.length ? ps.map((p) => `<div class="item"><div class="grow"><strong>${esc(p.nome)}</strong><span class="sub">${esc(p.tipo)} · <span class="num">${esc(p.tel)}</span></span></div>${p.alunoId ? `<button class="btn sm ghost" data-act="aluno-open" data-id="${p.alunoId}">Ficha</button>` : ''}</div>`).join('') : '<p class="small muted" style="padding:14px">Ninguém ainda.</p>'}</div>`,
       `<button class="btn" data-act="com-vcf"${ps.length ? '' : ' disabled'}>Baixar contatos</button><span class="grow"></span><button class="btn" data-act="modal-close">Fechar</button>`);
   }
-  let fotoCom = '';
   function comunicadoNovo() {
-    fotoCom = '';
     openModal('Novo comunicado', `<div class="form-grid">
-      <div class="field full"><span>Foto (opcional)</span><input class="input" type="file" id="c-foto" accept="image/*"><img class="foto-prev" id="c-prev" alt="" hidden><button type="button" class="btn sm ghost" id="c-foto-tirar" data-act="com-foto-tirar" hidden>Tirar foto</button></div>
       <label class="field full"><span>Mensagem</span><textarea class="textarea" id="c-txt" rows="8" placeholder="Olá, {nome}! Abriram vagas para a turma de informática de sábado…"></textarea>
         <small class="small muted">Escreva <b>{nome}</b> onde quiser o primeiro nome da pessoa.</small></label>
     </div>`, `<span class="grow"></span><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="com-criar">Criar comunicado</button>`);
   }
   async function comunicadoCriar() {
-    const texto = val('c-txt'); if (!texto && !fotoCom) return toast('Escreva a mensagem ou coloque uma foto.');
+    const texto = val('c-txt'); if (!texto) return toast('Escreva a mensagem.');
     const id = uid();
-    if (await guard(() => put('comunicados', id, { texto, foto: fotoCom || '', sair: false, criadoEm: new Date().toISOString(), criadoPor: S.me?.email || '', enviados: {} }))) comunicadoModal(id);
+    if (await guard(() => put('comunicados', id, { texto, sair: false, criadoEm: new Date().toISOString(), criadoPor: S.me?.email || '', enviados: {} }))) comunicadoModal(id);
   }
   function comunicadoModal(id) {
     const c = get('comunicados', id); if (!c) return;
     const ps = contatosNovidades(); const env = c.enviados || {};
-    openModal('Enviar comunicado', `${c.foto ? `<img src="${esc(c.foto)}" alt="" style="width:100%;max-height:320px;object-fit:contain;border-radius:12px;background:var(--surface-2);margin-bottom:10px">` : ''}<div class="card pad" style="white-space:pre-line;background:var(--green-soft);border-color:transparent;box-shadow:none;font-size:14.5px">${esc(textoPara(c, ps[0] || { nome: 'Maria' }))}</div>
-      <p class="small muted" style="margin:10px 0">${c.foto ? 'Toque em <b>Enviar</b>: no celular, abre a tela de compartilhar com a foto e a mensagem; escolha o <b>WhatsApp</b> e depois a pessoa. No computador, a foto é baixada e o WhatsApp abre com o texto: anexe a foto no clipe 📎.' : 'Toque em <b>Enviar</b>: o WhatsApp abre na conversa da pessoa com a mensagem pronta.'}</p>
+    openModal('Enviar comunicado', `<div class="card pad" style="white-space:pre-line;background:var(--green-soft);border-color:transparent;box-shadow:none;font-size:14.5px">${esc(textoPara(c, ps[0] || { nome: 'Maria' }))}</div>
+      <p class="small muted" style="margin:10px 0">Toque em <b>Enviar</b>: o WhatsApp abre na conversa da pessoa com a mensagem pronta.</p>
       <div class="card list">${ps.map((p) => `<div class="item"><div class="grow"><strong>${esc(p.nome)}</strong>${env[p.k] ? '<span class="sub" style="color:var(--green);font-weight:700">Enviado ✓</span>' : ''}</div><button class="btn sm${env[p.k] ? '' : ' primary'}" style="${env[p.k] ? '' : 'background:var(--green);border-color:var(--green)'}" data-act="com-enviar" data-id="${id}" data-k="${p.k}">Enviar</button></div>`).join('') || '<p class="small muted" style="padding:14px">Ninguém na lista ainda.</p>'}</div>`,
       `<button class="btn ghost" style="color:var(--red)" data-act="com-apagar" data-id="${id}">Apagar comunicado</button><span class="grow"></span><button class="btn" data-act="lista" data-k="novidades">Voltar</button>`);
   }
-  function arquivoDaFoto(dataUrl) {
-    const [cab, b64] = String(dataUrl).split(','); const mime = (/data:([^;]+)/.exec(cab) || [])[1] || 'image/jpeg';
-    const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    return new File([u], 'comunicado-iris.jpg', { type: mime });
-  }
   function comunicadoEnviar(id, k) {
     const c = get('comunicados', id); const p = contatosNovidades().find((x) => x.k === k); if (!c || !p) return;
-    const texto = textoPara(c, p);
-    if (c.foto) {
-      const arq = arquivoDaFoto(c.foto);
-      if (navigator.canShare && navigator.canShare({ files: [arq] })) {
-        // Celular: foto + mensagem pela tela de compartilhar (escolhe WhatsApp e a pessoa).
-        navigator.share({ files: [arq], text: texto }).then(() => marcarEnviado(id, k), (e) => { if (e && e.name !== 'AbortError') toast('Não foi possível compartilhar. Tente de novo.'); });
-        return;
-      }
-      // Computador: baixa a foto e abre o WhatsApp com o texto.
-      const url = URL.createObjectURL(arq); const a = document.createElement('a'); a.href = url; a.download = 'comunicado-iris.jpg'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 3000);
-      toast('A foto foi baixada: anexe na conversa pelo clipe 📎.');
-    }
-    window.open(linkWa(p, texto), '_blank', 'noopener');
+    window.open(linkWa(p, textoPara(c, p)), '_blank', 'noopener');
     marcarEnviado(id, k);
   }
   function marcarEnviado(id, k) {
@@ -894,6 +874,7 @@ body.gated .app { grid-template-columns: 1fr; }
           </div>
         </section>
       </div>
+      ${visitasSec()}
       ${divulgacaoSec()}
       <section>
         <div class="section-title"><h2>Quem são os alunos</h2><span>${plural(ativos.length, 'aluno ativo', 'alunos ativos')}</span></div>
@@ -1592,6 +1573,57 @@ body.gated .app { grid-template-columns: 1fr; }
   }
 
   // ───────────── Divulgação: como as pessoas conheceram o Íris (para o marketing) ─────────────
+  // ───── Visitas ao site aberto e links de divulgação ─────
+  // visitas/{AAAA-MM-DD}: { total, o_<origem>: n }. Link de divulgação: instituto-iris.web.app/?de=<slug>.
+  const URL_SITE = 'https://instituto-iris.web.app';
+  const ORIGENS_FIXAS = { direto: 'Sem link (digitou o endereço, favorito ou app)', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', google: 'Google', youtube: 'YouTube', tiktok: 'TikTok', outros_sites: 'Outros sites' };
+  const nomeOrigem = (k) => get('linksDivulgacao', k)?.nome || ORIGENS_FIXAS[k] || k.replace(/_/g, ' ');
+  const slugLink = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+  function somaVisitas(desde) {
+    const porOrigem = {}; let total = 0;
+    for (const v of list('visitas')) { if (desde && v.id < desde) continue; total += Number(v.total) || 0; for (const [k, n] of Object.entries(v)) if (k.startsWith('o_')) porOrigem[k.slice(2)] = (porOrigem[k.slice(2)] || 0) + (Number(n) || 0); }
+    return { total, porOrigem };
+  }
+  function visitasSec() {
+    const vs = list('visitas'); const links = list('linksDivulgacao');
+    if (!vs.length && !links.length) return `<section><div class="section-title"><h2>Visitas ao site</h2><button class="btn sm" data-act="link-novo">${icon('plus')}Criar link de divulgação</button></div><p class="small muted">Ainda não há visitas contadas. Crie um link para cada lugar onde divulgar o site e veja quantas pessoas vieram de cada um.</p></section>`;
+    const hoje = today();
+    const t7 = somaVisitas(addDays(hoje, -6)), t30 = somaVisitas(addDays(hoje, -29)), tudo = somaVisitas('');
+    const dias = Array.from({ length: 14 }, (_, i) => addDays(hoje, i - 13)); const porDia = Object.fromEntries(vs.map((v) => [v.id, Number(v.total) || 0]));
+    const pico = Math.max(1, ...dias.map((d) => porDia[d] || 0));
+    const insc = (slug) => list('pedidos').filter((p) => p.veioDe === slug).length;
+    const origens = Object.entries(tudo.porOrigem).sort((a, b) => b[1] - a[1]);
+    return `<section>
+      <div class="section-title"><h2>Visitas ao site</h2><button class="btn sm" data-act="link-novo">${icon('plus')}Criar link de divulgação</button></div>
+      <div class="minis"><div><b class="num">${porDia[hoje] || 0}</b><span>hoje</span></div><div><b class="num">${t7.total}</b><span>últimos 7 dias</span></div><div><b class="num">${t30.total}</b><span>últimos 30 dias</span></div><div><b class="num">${tudo.total}</b><span>desde o começo da contagem</span></div></div>
+      <div class="grid2" style="margin-top:12px">
+        <div class="card pad"><h3 class="ph">Visitas por dia (últimas 2 semanas)</h3>
+          <div style="display:flex;align-items:flex-end;gap:4px;height:120px;margin-top:8px">${dias.map((d) => { const n = porDia[d] || 0; return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end" title="${fmtDataCompleta(d)}: ${n}"><span class="num" style="font-size:10px;color:var(--muted)">${n || ''}</span><i style="display:block;width:100%;border-radius:4px 4px 0 0;background:${d === hoje ? 'var(--gold, #d99a12)' : 'var(--primary, #1c2d6b)'};height:${Math.max(n ? 4 : 1, (n / pico) * 90)}%"></i><span style="font-size:9.5px;color:var(--faint)">${d.slice(8)}</span></div>`; }).join('')}</div></div>
+        <div class="card pad"><h3 class="ph">De onde vieram (todas as visitas)</h3>${origens.length ? `<div class="stack" style="gap:9px">${origens.map(([k, n]) => `<div><div class="row small"><span class="grow">${esc(nomeOrigem(k))}${get('linksDivulgacao', k) ? ' <span class="pill" style="font-size:10.5px">link</span>' : ''}</span><b class="num">${n}</b><span class="faint num" style="min-width:90px;text-align:right">${plural(insc(k), 'inscrição', 'inscrições')}</span></div><div class="meter" style="margin-top:4px"><i style="width:${(n / origens[0][1]) * 100}%"></i></div></div>`).join('')}</div>` : '<p class="small muted">Sem visitas ainda.</p>'}</div>
+      </div>
+      ${links.length ? `<div class="section-title" style="margin-top:16px"><h2 style="font-size:16px">Links de divulgação</h2><span>um para cada lugar onde você divulga</span></div>
+        <div class="card list">${links.sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))).map((l) => `<div class="item"><div class="grow"><strong>${esc(l.nome)}</strong><span class="sub num" style="display:block;overflow-wrap:anywhere">${URL_SITE}/?de=${esc(l.id)}</span><span class="sub">${plural(tudo.porOrigem[l.id] || 0, 'visita', 'visitas')} · ${plural(insc(l.id), 'inscrição', 'inscrições')}</span></div><button class="btn sm" data-act="link-copiar" data-id="${esc(l.id)}">Copiar</button><button class="btn sm ghost" data-act="link-apagar" data-id="${esc(l.id)}" title="Apagar link">×</button></div>`).join('')}</div>` : ''}
+      <p class="small muted" style="margin-top:8px">Conta 1 visita por pessoa a cada vez que ela abre o site (recarregar não conta de novo). Visitas da equipe também entram.</p>
+    </section>`;
+  }
+  function linkNovo() {
+    openModal('Novo link de divulgação', `<div class="form-grid">
+      <label class="field full"><span>Onde você vai divulgar?</span><input class="input" id="l-nome" maxlength="40" placeholder="Ex.: Grupo do bairro Éden, Bio do Instagram, Panfleto"></label>
+      <p class="small muted full">O link fica assim: <b class="num" id="l-prev">${URL_SITE}/?de=…</b>. Quem abrir por ele é contado nesse lugar.</p>
+    </div>`, `<span class="grow"></span><button class="btn" data-act="modal-close">Cancelar</button><button class="btn primary" data-act="link-criar">Criar link</button>`);
+  }
+  async function linkCriar() {
+    const nome = val('l-nome'); const slug = slugLink(nome);
+    if (!slug) return toast('Escreva onde vai divulgar.');
+    if (ORIGENS_FIXAS[slug]) return toast('Esse nome já é usado pela contagem automática. Use outro, por exemplo "Bio do Instagram".');
+    if (get('linksDivulgacao', slug)) return toast('Já existe um link com esse nome.');
+    if (await guard(() => put('linksDivulgacao', slug, { nome, criadoEm: new Date().toISOString() }), 'Link criado.')) { closeModal(); copiarLink(slug); }
+  }
+  function copiarLink(slug) {
+    const u = `${URL_SITE}/?de=${slug}`;
+    (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Link copiado! Cole onde for divulgar.'), () => { window.prompt('Copie o link:', u); });
+  }
+
   function divulgacaoSec() {
     const alunos = alunosList();
     const ints = interessados();
@@ -2023,8 +2055,11 @@ body.gated .app { grid-template-columns: 1fr; }
       case 'com-open': comunicadoModal(t.dataset.id); break;
       case 'com-enviar': comunicadoEnviar(t.dataset.id, t.dataset.k); break;
       case 'com-vcf': baixarContatos(); break;
+      case 'link-novo': linkNovo(); break;
+      case 'link-criar': linkCriar(); break;
+      case 'link-copiar': copiarLink(t.dataset.id); break;
+      case 'link-apagar': if (confirm('Apagar este link? As visitas que já vieram por ele continuam contadas.')) await guard(() => del('linksDivulgacao', t.dataset.id), 'Link apagado.'); break;
       case 'com-apagar': if (confirm('Apagar este comunicado? A lista de quem recebeu também some.')) { if (await guard(() => del('comunicados', t.dataset.id), 'Comunicado apagado.')) novidadesModal(); } break;
-      case 'com-foto-tirar': fotoCom = ''; { const pv = document.getElementById('c-prev'); if (pv) pv.hidden = true; t.hidden = true; const f = document.getElementById('c-foto'); if (f) f.value = ''; } break;
       case 'aluno-save': saveAluno(t.dataset.id); break;
       case 'turma-new': turmaModal(null); break;
       case 'turma-open': turmaModal(t.dataset.id); break;
@@ -2094,9 +2129,9 @@ body.gated .app { grid-template-columns: 1fr; }
     return 'Não foi possível entrar. Tente de novo.';
   }
 
-  document.addEventListener('change', (e) => { if (e.target.id === 'c-foto' && e.target.files[0]) { const url = URL.createObjectURL(e.target.files[0]); reduzirFoto(url, 1080, 0.78).then((d) => { fotoCom = d; const pv = document.getElementById('c-prev'); if (pv) { pv.src = d; pv.hidden = false; } const tb = document.getElementById('c-foto-tirar'); if (tb) tb.hidden = false; }, () => toast('Não consegui abrir essa foto.')).finally(() => URL.revokeObjectURL(url)); }
-    if (e.target.id === 'm-foto') { lerFotoMural(e.target.files).then(() => { e.target.value = ''; }); } });
+  document.addEventListener('change', (e) => { if (e.target.id === 'm-foto') { lerFotoMural(e.target.files).then(() => { e.target.value = ''; }); } });
   document.addEventListener('input', (e) => {
+    if (e.target.id === 'l-nome') { const pv = document.getElementById('l-prev'); if (pv) pv.textContent = `${URL_SITE}/?de=${slugLink(e.target.value) || '…'}`; }
     if (e.target.id === 'f-cep') {
       const d = e.target.value.replace(/\D/g, '').slice(0, 8);
       e.target.value = d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
@@ -2157,7 +2192,7 @@ body.gated .app { grid-template-columns: 1fr; }
       S.gate = ''; S.mode = 'db';
       S.canFinance = backend.canFinance ? await backend.canFinance(S.me.email).catch(() => false) : true;
       if (!subscribed) {
-        subscribed = true; subscribeAll(['fotos', 'config', 'pedidos', 'contatos', 'publico', 'avisos', 'mural', 'oportunidades', 'justificativas', 'portalAluno', 'emailsAlunos', 'acessosPortal', 'comunicados'], S.canFinance ? [] : ['lancamentos']);
+        subscribed = true; subscribeAll(['fotos', 'config', 'pedidos', 'contatos', 'publico', 'avisos', 'mural', 'oportunidades', 'justificativas', 'portalAluno', 'emailsAlunos', 'acessosPortal', 'comunicados', 'visitas', 'linksDivulgacao'], S.canFinance ? [] : ['lancamentos']);
         // Completa a lista de e-mails liberados (para quem foi liberado antes da checagem prévia existir).
         setTimeout(() => { const em = S.data.config?.acesso?.emails || []; if (em.length && backend.syncPermitidos) backend.syncPermitidos(em, []).catch(() => {}); }, 4000);
       }

@@ -85,6 +85,17 @@ await t('aluna NÃO envia de novo a mesma justificativa', setDoc(doc(ana, 'justi
 await t('aluna NÃO justifica falta de outro aluno', setDoc(doc(ana, 'justificativas/a2_t3_2026-11-23'), { ...jus, alunoId: 'a2' }), false);
 await t('aluna NÃO cria justificativa já aceita', setDoc(doc(ana, 'justificativas/a1_t3_2026-11-24'), { ...jus, data: '2026-11-24', status: 'aceita' }), false);
 await t('aluna NÃO cria justificativa em nome de outro e-mail', setDoc(doc(ana, 'justificativas/a1_t3_2026-11-25'), { ...jus, data: '2026-11-25', email: 'bia@x.com' }), false);
+await t('visitante cria a contagem do dia', setDoc(doc(anon, 'visitas/2026-12-02'), { total: 1, ultima: 'o_instagram', o_instagram: 1 }), true);
+await t('visitante soma 1 visita (mesma origem)', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 2, ultima: 'o_instagram', o_instagram: 2 }), true);
+await t('visitante soma 1 visita (origem nova)', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 3, ultima: 'o_grupo_bairro', o_grupo_bairro: 1 }), true);
+await t('visitante NÃO soma 10 de uma vez', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 13, ultima: 'o_instagram', o_instagram: 12 }), false);
+await t('visitante NÃO mexe em duas origens', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 4, ultima: 'o_instagram', o_instagram: 3, o_direto: 1 }), false);
+await t('visitante NÃO zera a contagem', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 1, ultima: 'o_instagram', o_instagram: 0 }), false);
+await t('visitante NÃO usa origem inválida', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 4, ultima: 'Instagram!', 'Instagram!': 1 }), false);
+await t('visitante NÃO apaga outras origens', updateDoc(doc(anon, 'visitas/2026-12-02'), { total: 4, ultima: 'o_direto', o_direto: 1, o_instagram: 0 }), false);
+await t('visitante NÃO lê as visitas', getDoc(doc(anon, 'visitas/2026-12-02')), false);
+await t('equipe lê as visitas', getDocs(collection(equipe, 'visitas')), true);
+await t('pedido com link de divulgação', addDoc(collection(anon, 'pedidos'), { nome: 'Teste', telefone: '(21) 99999-0000', curso: 'pilates', espera: true, origem: 'site', status: 'pendente', enviadoEm: '2026-12-02', veioDe: 'grupo_bairro' }), true);
 await t('aluna registra o 1º acesso ao portal', setDoc(doc(ana, 'acessosPortal/ana@x.com'), { email: 'ana@x.com', alunoIds: ['a1'], primeiro: '2026-12-02T10:00:00Z', ultimo: '2026-12-02T10:00:00Z', vezes: 1 }), true);
 await t('aluna registra novo acesso (+1)', updateDoc(doc(ana, 'acessosPortal/ana@x.com'), { alunoIds: ['a1'], ultimo: '2026-12-03T10:00:00Z', vezes: 2 }), true);
 await t('aluna NÃO pula a contagem', updateDoc(doc(ana, 'acessosPortal/ana@x.com'), { ultimo: '2026-12-04T10:00:00Z', vezes: 50 }), false);
