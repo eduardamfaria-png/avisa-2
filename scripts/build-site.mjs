@@ -9,7 +9,7 @@ mkdirSync('site/gestao', { recursive: true });
 
 const icone = 'data:image/png;base64,' + readFileSync('assets/icone-iris.png').toString('base64');
 const URL_SITE = 'https://instituto-iris.web.app';
-const desc = 'Instituto Íris: cursos gratuitos em São João de Meriti. Informática, pilates e mais. Oportunidade para todos!';
+const desc = 'Instituto Íris: cursos profissionalizantes gratuitos em São João de Meriti, para preparar você para o mercado de trabalho. Oportunidade para todos!';
 
 // No site publicado, as fotos e logos vão como arquivos separados (carrega mais rápido no celular).
 const pagina = readFileSync('portal/portal.src.html', 'utf8')
