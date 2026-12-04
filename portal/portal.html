@@ -247,6 +247,10 @@ textarea.input { resize: vertical; }
 .atv { padding-top: 0; overflow: hidden; border: 0; }
 .atv .atv-foto { display: block; max-width: none; }
 .hero-foto .hero-img, .inst .inst-foto, .post .foto img { max-width: none; }
+.hero-txt .hero-frase { margin: 14px 0 0; padding: 4px 0 4px 14px; border-left: 3px solid var(--gold, #d99a12); }
+.hero-txt .hero-frase p { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.12em; font-style: italic; color: #fff; }
+.hero-txt .hero-frase cite { display: block; margin-top: 4px; font-style: normal; font-size: .85em; opacity: .85; }
+.hero-txt .hero-frase cite::before { content: '— '; }
 .atv .atv-foto { margin: 0 -16px 4px; width: calc(100% + 32px); aspect-ratio: 16 / 9; border: 0; border-bottom: 1px solid var(--line); }
 .inst { display: grid; gap: 16px; }
 .inst .inst-foto { width: 100%; aspect-ratio: 4 / 3; border-radius: 16px; }
@@ -912,7 +916,8 @@ body:not(.gated) #gate { display: none; }
       <section class="hero-foto">${fotoBox(FOTOS.hero, 'atividades do Instituto, com pessoas reais sorrindo', 'hero-img')}
         <div class="hero-txt"><h1>Um lugar de oportunidades para todos!</h1>
           <p>Nossa finalidade é oferecer cursos profissionalizantes gratuitos que preparam nossos alunos para o mercado de trabalho.</p>
-          <p>Acreditamos que todos merecem oportunidades para aprender, cuidar da saúde, desenvolver seus talentos e viver melhor.</p></div></section>
+          <p>Acreditamos que todos merecem oportunidades para aprender, cuidar da saúde, desenvolver seus talentos e viver melhor.</p>
+          <blockquote class="hero-frase"><p>“O melhor programa social é um emprego.”</p><cite>Ronald Reagan</cite></blockquote></div></section>
       <div class="section-title" style="margin-top:6px"><h2>Acontece no Íris</h2></div>
       ${MURAL_SITE.length ? `<div class="feed mural-col">${MURAL_SITE.map(postIG).join('')}</div>` : '<div class="empty">Em breve, fotos das nossas aulas aqui.</div>'}`;
   }
